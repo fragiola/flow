@@ -29,7 +29,8 @@ Each framework has an adapter, so **every piece of logic that isn't rendering li
 | `examples/angular` | `examples-angular`, private | the same examples in Angular 22 (its embed app), the theme copied from `examples/react`, Fragiola UI's pieces ported to Angular directives | the Angular package | Epic #17 (#16) |
 | `site` | private | the fragiola.com/flow site export (`site:export`, `site:dev`, the docs, the landing) and the repository's guard tests (`site/tests/`) | the examples apps (`examples-<framework>`) | Epic #8 (#7) |
 
-Every package stays at `0.0.0`; nothing is published (D15).
+The five packages are released together on npm (one `fixed` group, one version), by the release
+workflow only ([Releasing](#releasing), D15).
 
 ## Non-negotiable rules
 
@@ -38,9 +39,9 @@ an implementation detail. Where the Epic's decisions say nothing, the Fragiola g
 (`../guidelines/`) apply.
 
 1. **Packages (D1).** `@fragiola/flow` (core), then `@fragiola/flow-react`, `-vue`, `-svelte`,
-   `-angular` in later Epics, all at `0.0.0`. Each adapter re-exports the core (`export *`) and
-   depends on it with `workspace:*`. Repo `fragiola/flow`, fragiola.com slug `/flow`, title
-   "Flow", dev port **5185**.
+   `-angular` in later Epics, all at one version (D15). Each adapter re-exports the core
+   (`export *`) and depends on it with `workspace:*`. Repo `fragiola/flow`, fragiola.com slug
+   `/flow`, title "Flow", dev port **5185**.
 2. **Feature registry from the first feature (D2)** (guidelines `architecture/features.md`; where
    data-grid and tree drift, `decisions.md#feature-registry`, follow data-grid). The **core**
    holds the document, nodes, edges, handles, the viewport (pan and zoom), measurement, edge paths,
@@ -120,11 +121,15 @@ an implementation detail. Where the Epic's decisions say nothing, the Fragiola g
 14. **Core guard (D14).** `packages/core/tests/guard.test.ts`: no framework import, zero runtime
     deps, no global `document`/`window`/`requestAnimationFrame`/`ResizeObserver`/`crypto`, no
     `any` in exported declarations, no CSS, and no ported-code headers (nothing is ported).
-15. **No release yet (D15).** No Changesets, no `release.yml`, no `.changeset/`, no npm trust, no
-    publish; packages stay at `0.0.0`. `pnpm check:package` runs in CI as a packaging check only.
-    Adding release is a separate Epic, after the maintainer validates the library.
+15. **Release is set up (D15).** Superseded on 2026-12-05: the maintainer decided to publish.
+    Changesets (`.changeset/`, one `fixed` group `@fragiola/*`) and
+    `.github/workflows/release.yml` publish the five packages over npm trusted publishing (OIDC,
+    provenance, no token) when the Version Packages PR is merged; the first release is `0.1.0`.
+    Every PR that changes what a package ships carries a changeset. Nobody publishes by hand
+    beyond the maintainer's first-release stubs: `docs/releasing.md` is the runbook.
 16. **Toolchain (D16)**, pinned to the newest sibling (`../splitter`): pnpm 11.23.0, Node ≥ 24,
-    TypeScript 7.0.2, tsdown 0.23.0, Vitest 5.0.2, Biome 2.5.14, Playwright 1.63.0. Pin dependencies
+    TypeScript 7.0.2, tsdown 0.23.0, Vitest 5.0.2, Biome 2.5.14, Playwright 1.63.0, `@changesets/cli`
+    3.0.3 and `@changesets/changelog-github` 1.0.1 (Gantt's and Splitter's). Pin dependencies
     to exact versions published at least 7 days ago (`npm view <pkg> time`). Exception: the Svelte
     package (and its smoke app) pins TypeScript 6.0.3, since `svelte-check` and `svelte-package`
     take TypeScript 5 or 6 only (as Vue's `vue-tsc`); so does the Angular package (and its smoke
@@ -149,7 +154,7 @@ examples show them as copyable code.
 | `pnpm typecheck` | `pnpm -r typecheck` (TypeScript 7, no emit; `packages/svelte`: `svelte-check --fail-on-warnings` on TypeScript 6; `packages/angular` and `examples/angular`: `ngc -p tsconfig.json`, strict templates, on TypeScript 6.0) |
 | `pnpm test` | Vitest: `core` (node; a test that needs a DOM opts into jsdom), `react`, `vue`, `svelte` and `angular` (jsdom; a server render opts into node; Angular's through `@analogjs/vite-plugin-angular` and a zoneless TestBed) and `site` (the repository's guard tests) |
 | `pnpm build` | `pnpm -r build` (tsdown for the core, React and Vue: each one's main entry and one entry per feature; `svelte-package` for Svelte: `dist/` file for file; ng-packagr for Angular: `dist/fesm2022` and `dist/types`, one bundle per entry, then its `scripts/check-dist.ts`), then the `.d.ts` check (`scripts/check-dts.ts`: no `any`) and the features' bundle guard (`scripts/check-features.ts`: no main entry, nor a chunk it imports, built from a feature's folder, read from the source maps, or for the unbundled Svelte build from the file's own path; a package's main entry is its published `exports["."]` target, Angular's FESM bundle; tested with a planted import by `site/tests/check-features.test.ts`) |
-| `pnpm check:package` | builds the packages, packs them with pnpm, checks the packed `exports` are the repo's without the source condition (only `types`/`import`/`svelte`/`default`, targets in `dist`), runs `publint --strict` and `attw --profile esm-only` on the tarballs (Svelte: one exception, see [The Svelte adapter](#the-svelte-adapter-issue-12)); for each adapter of `ADAPTERS` (React, Vue, Svelte, Angular) checks its exact core pin and runs its smoke app: a scratch app outside the workspace that installs the adapter's tarball only, typechecks (strict, no `skipLibCheck`), builds and loads its dev server: Vite + React at the pins of `examples/react`; Vite + a Vue single-file component checked by `vue-tsc` on TypeScript 6, at the pins of `examples/vue`; Vite + a Svelte 5 component checked by `svelte-check` on TypeScript 6, at the pins of `examples/svelte`; Vite + Analog (`@analogjs/vite-plugin-angular`) with a standalone component checked by `ngc` (strict templates) on TypeScript 6.0, at the pins of `examples/angular` (`smokeVersion`: the examples app's pin, else the package's, for an adapter whose examples app comes in a later Issue: none today) (`scripts/check-package.ts`) |
+| `pnpm check:package` | builds the packages, packs them with pnpm, checks the packed `exports` are the repo's without the source condition (only `types`/`import`/`svelte`/`default`, targets in `dist`), runs `publint --strict` and `attw --profile esm-only` on the tarballs (Svelte: one exception, see [The Svelte adapter](#the-svelte-adapter-issue-12)); for each adapter of `ADAPTERS` (React, Vue, Svelte, Angular) checks its exact core pin and runs its smoke app: a scratch app outside the workspace that installs the adapter's tarball only, typechecks (strict, no `skipLibCheck`), builds and loads its dev server: Vite + React at the pins of `examples/react`; Vite + a Vue single-file component checked by `vue-tsc` on TypeScript 6, at the pins of `examples/vue`; Vite + a Svelte 5 component checked by `svelte-check` on TypeScript 6, at the pins of `examples/svelte`; Vite + Analog (`@analogjs/vite-plugin-angular`) with a standalone component checked by `ngc` (strict templates) on TypeScript 6.0, at the pins of `examples/angular` (`smokeVersion`: the examples app's pin, else the package's, for an adapter whose examples app comes in a later Issue: none today) (`scripts/check-package.ts`). `node scripts/check-package.ts --tarballs <dir>` checks the tarballs found under `<dir>` instead of packing them (the release workflow's check of what it publishes); a package with no tarball there is packed from the repo |
 | `pnpm dev` | the playground (`apps/playground`, port 5197; `PLAYGROUND_PORT` moves it) |
 | `pnpm e2e` | Playwright: the playground's suite (Chromium and Firefox, its dev server, the sources), then each examples app's (`examples/*/playwright.config.ts`: the shared specs against a production build of its embed, built against the packages' `dist`: run `pnpm build` first) |
 | `pnpm --filter examples-react dev` | the React embed alone, port 5185 (`PORT` moves it; `?id=<id>&theme=<name>`) |
@@ -161,18 +166,22 @@ examples show them as copyable code.
 | `pnpm perf` | the large-flow frame times (Epic #61, `scripts/perf.ts`, not in CI): `--framework react` (the default), `vue` (#51), `svelte` (#54) or `angular` (#57); builds the core, that framework's package and its embed (into a temporary directory), serves it (`examples/shared/e2e/serve.ts`, its own process group, stopped on exit) and drives `stress-test` in Chromium with Playwright: per size, the open time and the nodes mounted meanwhile, then a pan, a zoom out and back and a node drag of 120 steps at 60 Hz; prints median / p95 / max frame times per size and gesture, the median of the runs. `--sizes 1000,10000,20000`, `--runs 3`, `--steps 120`, `--no-build` (the packages' last `dist`), `--dist <dir>` (an embed built before with `EMBED_BASE=/`), `--profile <dir>` (CPU profiles of each size's first open and gestures), `--json <file>`, `--headed`, `--verbose`. About a minute for the defaults |
 | `pnpm site:dev --base /flow --port 5185` | every framework's embed with hot reload behind one port (`site/dev-proxy.ts`), for `www`'s dev mode |
 
-There is no `changeset` or `release:version` script (D15).
+| `pnpm changeset` | adds a changeset: every PR that changes what a package ships carries one (`changedFilePatterns` in `.changeset/config.json`); every package is in one `fixed` group (`@fragiola/*`) |
+| `pnpm release:version` | `changeset version`: only the release workflow runs it (`.github/workflows/release.yml`). Releasing: `docs/releasing.md` |
 
 ## CI
 
 `.github/workflows/ci.yml` (its comment header describes every job) runs on pull requests, on a
 manual run (`workflow_dispatch`) and on a push to `main`; **a push to `main` runs no tests, only the
 www trigger**: main is what its pull request tested (guidelines `repository.md#ci`). Every other job
-is `if: github.event_name != 'push'` or needs one that is (`site/tests/ci-workflow.test.ts`). Its
-jobs:
+is `if: github.event_name != 'push'` (Changesets: pull requests only) or needs one that is
+(`site/tests/ci-workflow.test.ts`). Its jobs:
 
 - **Checks**: `pnpm check`, `typecheck`, `test`, `build`.
 - **Package**: `pnpm check:package`.
+- **Changesets**: `pnpm changeset status --since=origin/<base>`, pull requests only, skipped for
+  `changeset-release/*` (the Version Packages PR): fails a PR that changes what a package ships
+  without a changeset.
 - **Changes**: picks the E2E suites a pull request can affect (`scripts/e2e-suites.ts`, a
   `git diff` against the merge commit's first parent, tested by `site/tests/e2e-suites.test.ts`):
   none for docs only (`site/docs/**`, `*.md`, `AGENTS.md`); `packages/react/**` or
@@ -193,8 +202,9 @@ jobs:
   `fragiola/www`); without the secret the step is skipped, not failed. The secret is the
   maintainer's to add.
 
-No Changesets job and no release workflow (D15); `site/tests/ci-workflow.test.ts` checks the
-triggers, the push rule, the two site jobs and that neither exists.
+Releasing is its own workflow, `.github/workflows/release.yml` ([Releasing](#releasing));
+`site/tests/ci-workflow.test.ts` checks the triggers, the push rule, the two site jobs, the
+Changesets job and the release workflow's repository guard.
 
 Every job that runs Playwright runs in `mcr.microsoft.com/playwright:v1.63.0-noble`
 (`container.options: --user 1001`), its tag the exact `@playwright/test` the apps pin (1.63.0 in
@@ -1290,7 +1300,7 @@ Decisions of the Angular adapter (#15):
 - **Packaging, Data Grid's way**: ng-packagr builds into `dist` (`fesm2022/*.mjs` with their maps,
   `types/*.d.ts`); `scripts/check-dist.ts` removes the manifests and the README and licence copies
   it writes there, and fails a bundle importing anything but `@angular/core`, the core and the
-  package itself. The package is packed from its folder (`files: ["dist"]`, `publishConfig.exports`,
+  package itself. The package is packed from its folder (`files: ["dist", …]`, `publishConfig.exports`,
   as every package), not from `dist` (Splitter's `publishConfig.directory`). publint and attw
   (`esm-only`) pass with no exception; check-dts's Angular metadata exception covers `ɵdir`/`ɵfac`.
   The bundle guard reads each package's main entry from its published `exports["."]`.
@@ -2188,6 +2198,17 @@ Decisions of #7:
 - **Primitive pages live under `api/primitives/`** (the examples' metadata already linked there),
   the core's under `api/` (where `api/commands.mdx` is generated).
 
+## Releasing
+
+**Releasing is a merge.** Changesets versions the five packages together (one `fixed` group) and
+`.github/workflows/release.yml` publishes them over npm trusted publishing (OIDC, provenance, no
+token) when the Version Packages PR is merged; the release workflow checks the very tarballs it
+publishes (`node scripts/check-package.ts --tarballs <dir>`). A PR that changes what a package
+ships (`changedFilePatterns` in `.changeset/config.json`) adds a changeset (`pnpm changeset`);
+while `0.x`, a break is a `minor`, anything else a `patch`. Never run `npm`, `pnpm` or `changeset`
+publish by hand: the stubs and `npm trust` of the first release are the maintainer's steps
+(`docs/releasing.md`, which also covers adding a package and a failed publish).
+
 ## Repository layout
 
 ```
@@ -2245,9 +2266,12 @@ scripts/                                 check-layout.ts, check-dts.ts, source-c
 docs/                                    docs-examples-gaps.md: what the docs and examples work
                                          around (F1, …), each with a proposed API;
                                          guidelines-proposal-svelte.md: the Svelte rules proposed
-                                         to ../guidelines
-.github/workflows/  ci.yml               Checks, Package, Changes, E2E (playground), E2E (examples),
-                                         Site export, Trigger www build
+                                         to ../guidelines; releasing.md (the release runbook)
+.changeset/                              config.json and the pending changesets (one `fixed` group)
+.github/workflows/  ci.yml               Checks, Package, Changesets, Changes, E2E (playground),
+                                         E2E (examples), Site export, Trigger www build
+                    release.yml          Version Packages PR, then pack, check --tarballs and
+                                         publish over OIDC from the `npm` environment
 ```
 
 `pnpm-workspace.yaml` lists `apps/*`, `packages/*`, `examples/*` and `site`.

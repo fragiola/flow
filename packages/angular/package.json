@@ -85,7 +85,10 @@
         "./package.json": "./package.json"
     },
     "files": [
-        "dist"
+        "dist",
+        "README.md",
+        "CHANGELOG.md",
+        "LICENSE"
     ],
     "publishConfig": {
         "exports": {

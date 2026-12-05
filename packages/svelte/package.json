@@ -89,6 +89,7 @@
         "dist",
         "!dist/**/*.test.*",
         "README.md",
+        "CHANGELOG.md",
         "LICENSE"
     ],
     "publishConfig": {
