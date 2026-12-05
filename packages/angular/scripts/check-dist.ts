@@ -1,6 +1,6 @@
 // From Data Grid (fragiola/data-grid, packages/angular/scripts/check-dist.ts), same author and
 // licence. After `ng-packagr` built `dist`: the package is packed from its own folder
-// (`files: ["dist"]`, the published exports in `publishConfig.exports`, as every package of the
+// (`files: ["dist", …]`, the published exports in `publishConfig.exports`, as every package of the
 // repo), so the manifests ng-packagr writes into `dist` (the entry's, its secondary entries' and
 // its `.npmignore`) are not the published ones, and its copies of the README and the licence
 // would be packed twice. They go, and the bundles are checked: they import
