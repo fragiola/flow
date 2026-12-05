@@ -1,6 +1,6 @@
 {
     "name": "@fragiola/flow-angular",
-    "version": "0.0.0",
+    "version": "0.1.0",
     "description": "Composable, unstyled Angular directives for @fragiola/flow: node-based editors and diagrams (nodes, edges, handles, connections, a pannable and zoomable viewport) styled entirely by you.",
     "keywords": [
         "angular",
