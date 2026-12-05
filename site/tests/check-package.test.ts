@@ -1,15 +1,26 @@
-import { readdirSync, readFileSync } from "node:fs";
+import {
+    existsSync,
+    mkdirSync,
+    mkdtempSync,
+    readdirSync,
+    readFileSync,
+    rmSync,
+    writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
     ADAPTERS,
     corePinProblem,
     exportProblems,
+    findTarballs,
     publishedExportsProblems,
     relativeTo,
     servedImports,
     smokeVersion,
     svelteAttwProblems,
+    tarballsOption,
     unlistedPackages,
     withoutSource,
 } from "../../scripts/check-package.ts";
@@ -181,6 +192,74 @@ describe("the packed package check", () => {
             publishedExportsProblems(core.exports, core.publishConfig.exports),
         ).toEqual([]);
     });
+
+    it("reads the tarballs directory of --tarballs, and nothing else", () => {
+        expect(tarballsOption([])).toBeUndefined();
+        expect(tarballsOption(["--tarballs", "out"])).toBe("out");
+        expect(tarballsOption(["--tarballs=out"])).toBe("out");
+        expect(() => tarballsOption(["--tarballs"])).toThrow();
+        expect(() => tarballsOption(["--tarballs", "--other"])).toThrow();
+        expect(() => tarballsOption(["--tarballs="])).toThrow();
+        expect(() => tarballsOption(["out"])).toThrow();
+    });
+
+    it("finds the tarballs at any depth of a directory, as changeset pack writes them", () => {
+        const dir = mkdtempSync(join(tmpdir(), "flow-tarballs-"));
+        try {
+            mkdirSync(join(dir, "packages"));
+            writeFileSync(join(dir, "publish-plan.json"), "{}");
+            writeFileSync(join(dir, "packages", "b-0.1.0.tgz"), "");
+            writeFileSync(join(dir, "packages", "a-0.1.0.tgz"), "");
+            writeFileSync(join(dir, "packages", "notes.txt"), "");
+            expect(findTarballs(dir)).toEqual([
+                join(dir, "packages", "a-0.1.0.tgz"),
+                join(dir, "packages", "b-0.1.0.tgz"),
+            ]);
+        } finally {
+            rmSync(dir, { recursive: true, force: true });
+        }
+    });
+});
+
+// What npm shows of each package: its README, its changelog and its licence, and this repository
+// (npm's trusted publisher matches the packages' `repository.url`, docs/releasing.md).
+describe("the published manifests", () => {
+    const packages = join(import.meta.dirname, "../../packages");
+    for (const dir of readdirSync(packages)) {
+        it(`packages/${dir} ships its dist, README, changelog and licence, from fragiola/flow`, () => {
+            const manifest = JSON.parse(
+                readFileSync(join(packages, dir, "package.json"), "utf8"),
+            ) as {
+                files: string[];
+                license: string;
+                repository: { type: string; url: string; directory: string };
+            };
+            expect(manifest.files).toEqual(
+                expect.arrayContaining([
+                    "dist",
+                    "README.md",
+                    "CHANGELOG.md",
+                    "LICENSE",
+                ]),
+            );
+            expect(manifest.license).toBe("MIT");
+            expect(manifest.repository).toEqual({
+                type: "git",
+                url: "git+https://github.com/fragiola/flow.git",
+                directory: `packages/${dir}`,
+            });
+            expect(existsSync(join(packages, dir, "LICENSE"))).toBe(true);
+            const readme = readFileSync(
+                join(packages, dir, "README.md"),
+                "utf8",
+            );
+            // npm renders the README alone: no link into the repository
+            expect(readme).not.toMatch(/\]\((?!https:)/);
+            expect(readme).toContain(
+                "Documentation: **<https://fragiola.com/flow>**. ESM only.",
+            );
+        });
+    }
 });
 
 // Every package under packages/ but the core is an adapter, and each adapter is checked the same
