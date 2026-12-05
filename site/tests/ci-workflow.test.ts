@@ -111,10 +111,15 @@ describe("the CI workflow", () => {
 
     it("runs only the www trigger on a push to main: no tests", () => {
         const all = jobs(workflow);
+        const skips = (condition: string | undefined) =>
+            condition === "github.event_name != 'push'" ||
+            condition?.startsWith("github.event_name == 'pull_request' &&") ===
+                true;
         expect(Object.keys(all)).toEqual(
             expect.arrayContaining([
                 "checks",
                 "package",
+                "changesets",
                 "changes",
                 "site-export",
                 "trigger-www-build",
@@ -127,11 +132,10 @@ describe("the CI workflow", () => {
                 );
                 continue;
             }
-            // skipped on a push itself, or needs a job that is (a skipped need skips it)
-            const skipsPush = job.if === "github.event_name != 'push'";
-            const needsOne = job.needs.some(
-                (need) => all[need]?.if === "github.event_name != 'push'",
-            );
+            // skipped on a push itself (or run on pull requests only), or needs a job that is (a
+            // skipped need skips it)
+            const skipsPush = skips(job.if);
+            const needsOne = job.needs.some((need) => skips(all[need]?.if));
             expect(skipsPush || needsOne, `${id} runs on a push`).toBe(true);
             // a skipped need skips a job only while its condition does not override it
             if (!skipsPush) {
@@ -172,12 +176,49 @@ describe("the CI workflow", () => {
         expect(workflow).toContain("node scripts/e2e-suites.ts --all");
     });
 
-    it("has no release or Changesets job, and no release workflow (AGENTS.md, D15)", () => {
-        expect(workflow).not.toMatch(/^\s*(?:-\s*)?run:.*changeset/im);
-        expect(workflow).not.toMatch(/^\s+name:\s*(?:Changesets|Release)\b/im);
-        expect(readdirSync(join(root, ".github/workflows"))).toEqual([
-            "ci.yml",
+    it("checks changesets on pull requests, but not on the Version Packages PR (AGENTS.md, D15)", () => {
+        expect(jobs(workflow).changesets?.if).toBe(
+            "github.event_name == 'pull_request' && !startsWith(github.head_ref, 'changeset-release/')",
+        );
+        const job = workflow.slice(
+            workflow.indexOf("  changesets:"),
+            workflow.indexOf("  changes:"),
+        );
+        // `--since` needs the merge base: the full history
+        expect(job).toContain("fetch-depth: 0");
+        expect(job).toContain(
+            'pnpm changeset status --since="origin/$BASE_REF"',
+        );
+        const config = JSON.parse(read(".changeset/config.json")) as {
+            fixed: string[][];
+            access: string;
+            changelog: [string, { repo: string }];
+        };
+        expect(config.fixed).toEqual([["@fragiola/*"]]);
+        expect(config.access).toBe("public");
+        expect(config.changelog).toEqual([
+            "@changesets/changelog-github",
+            { repo: "fragiola/flow" },
         ]);
-        expect(existsSync(join(root, ".changeset"))).toBe(false);
+    });
+
+    it("releases from this repository only, checking the tarballs it publishes (docs/releasing.md)", () => {
+        expect(readdirSync(join(root, ".github/workflows")).sort()).toEqual([
+            "ci.yml",
+            "release.yml",
+        ]);
+        const release = read(".github/workflows/release.yml");
+        expect(release).toContain("if: github.repository == 'fragiola/flow'");
+        expect(release).toContain('node scripts/check-package.ts --tarballs "');
+        // npm trusts the publisher by this filename and this environment
+        expect(release).toMatch(/^ {4}environment: npm$/m);
+        expect(release).toMatch(/^permissions: \{\}$/m);
+        const scripts = (
+            JSON.parse(read("package.json")) as {
+                scripts: Record<string, string>;
+            }
+        ).scripts;
+        expect(scripts.changeset).toBe("changeset");
+        expect(scripts["release:version"]).toBe("changeset version");
     });
 });
