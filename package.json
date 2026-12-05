@@ -27,6 +27,8 @@
         "e2e": "pnpm --workspace-concurrency=1 --filter playground --filter \"./examples/*\" e2e",
         "dev": "pnpm --filter playground dev",
         "check:package": "pnpm --filter \"./packages/*\" build && node scripts/check-package.ts",
+        "changeset": "changeset",
+        "release:version": "changeset version",
         "site:export": "node site/export.ts",
         "site:dev": "node site/dev.ts",
         "perf": "node scripts/perf.ts"
@@ -34,6 +36,8 @@
     "devDependencies": {
         "@arethetypeswrong/cli": "0.18.5",
         "@biomejs/biome": "2.5.14",
+        "@changesets/changelog-github": "1.0.1",
+        "@changesets/cli": "3.0.3",
         "publint": "0.3.25",
         "vite": "8.3.1",
         "vitest": "5.0.2"
