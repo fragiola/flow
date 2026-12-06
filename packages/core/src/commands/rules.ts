@@ -32,16 +32,6 @@ export function findEdge(
     return draft.edge(id) ?? fail("not_found", `no edge "${id}"`, path);
 }
 
-/** Whether two edges join the same handles of the same nodes, in the same direction. */
-function sameEnds(edge: FlowEdge, connection: ConnectionPayload): boolean {
-    return (
-        edge.source === connection.source &&
-        edge.target === connection.target &&
-        edge.sourceHandle === connection.sourceHandle &&
-        edge.targetHandle === connection.targetHandle
-    );
-}
-
 /**
  * Why an edge may not join these ends, or `undefined`: a missing node (`not_found`), a node that is
  * not connectable, or an edge already there between the same handles (`refused`). `ignoreEdgeId`
@@ -65,9 +55,7 @@ export function connectionProblem(
             );
         }
     }
-    const twin = draft
-        .edges()
-        .find((edge) => edge.id !== ignoreEdgeId && sameEnds(edge, connection));
+    const twin = draft.edgeJoining(connection, ignoreEdgeId);
     return twin
         ? fail(
               "refused",
@@ -94,20 +82,12 @@ export function removeAll(
     nodeIds: ReadonlySet<string>,
     edgeIds: ReadonlySet<string> = new Set(),
 ): RemovedResult {
-    const removedNodeIds = draft
-        .nodes()
-        .filter((node) => nodeIds.has(node.id))
-        .map((node) => node.id);
-    const edges = draft
-        .edges()
-        .filter(
-            (edge) =>
-                edgeIds.has(edge.id) ||
-                nodeIds.has(edge.source) ||
-                nodeIds.has(edge.target),
-        )
-        .map((edge) => edge.id);
-    draft.removeNodes(nodeIds);
-    draft.removeEdges(new Set(edges));
-    return { removedNodeIds, removedEdgeIds: edges };
+    const edges = new Set(edgeIds);
+    for (const id of draft.edgesOf(nodeIds)) {
+        edges.add(id);
+    }
+    return {
+        removedNodeIds: draft.removeNodes(nodeIds),
+        removedEdgeIds: draft.removeEdges(edges),
+    };
 }

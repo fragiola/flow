@@ -113,6 +113,152 @@ describe("commands-to: the commands that bring the document to some nodes and ed
         expect(withFeature.get("edge-by", { id: "ab" })?.target).toBe("c");
     });
 
+    it("moves an edge away before another takes its ends, with reconnection()", () => {
+        const model = createFlowModel(chain(), {
+            features: [connection(), reconnection()],
+        });
+        // `ab` leaves a → b for a → c, and a new edge takes a → b
+        const edges = [
+            { id: "ab", source: "a", target: "c" },
+            { id: "bc", source: "b", target: "c" },
+            { id: "new", source: "a", target: "b" },
+        ];
+        const { commands, result } = sync(model, { edges });
+        expect(result.ok).toBe(true);
+        expect(commands).toEqual(["edge.reconnect", "edge.add"]);
+        expect(model.get("all-edges")).toEqual([edges[0], edges[1], edges[2]]);
+        expect(model.get("commands-to", { edges })).toEqual([]);
+    });
+
+    it("moves a row of edges, each onto the ends the next one leaves, last first", () => {
+        const model = createFlowModel(
+            {
+                version: 1,
+                nodes: ["a", "b", "c", "d"].map((id) => task(id)),
+                edges: [
+                    { id: "one", source: "a", target: "b" },
+                    { id: "two", source: "a", target: "c" },
+                    { id: "three", source: "a", target: "d" },
+                ],
+            },
+            { features: [connection(), reconnection()] },
+        );
+        // one → two's ends, two → three's ends, three → free ends
+        const edges = [
+            { id: "one", source: "a", target: "c" },
+            { id: "two", source: "a", target: "d" },
+            { id: "three", source: "b", target: "d" },
+        ];
+        const commands = model.get("commands-to", { edges });
+        expect(
+            commands.map((entry) => [
+                entry.command,
+                (entry.payload as { edgeId: string }).edgeId,
+            ]),
+        ).toEqual([
+            ["edge.reconnect", "three"],
+            ["edge.reconnect", "two"],
+            ["edge.reconnect", "one"],
+        ]);
+        expect(model.run("batch", { commands: [...commands] }).ok).toBe(true);
+        expect(model.get("all-edges")).toEqual(edges);
+    });
+
+    it("swaps the ends of two edges, replacing one of them, with reconnection()", () => {
+        const model = createFlowModel(chain(), {
+            features: [connection(), reconnection()],
+        });
+        const edges = [
+            { id: "ab", source: "b", target: "c", data: { kept: true } },
+            { id: "bc", source: "a", target: "b" },
+        ];
+        const { commands, result } = sync(model, { edges });
+        expect(result.ok).toBe(true);
+        expect(commands).toEqual(["edge.remove", "edge.reconnect", "edge.add"]);
+        expect(model.get("edge-by", { id: "ab" })).toEqual(edges[0]);
+        expect(model.get("edge-by", { id: "bc" })).toEqual(edges[1]);
+        expect(model.get("commands-to", { edges })).toEqual([]);
+    });
+
+    it("turns a ring of three edges, one that is not deletable among them", () => {
+        const model = createFlowModel(
+            {
+                version: 1,
+                nodes: [task("a"), task("b"), task("c")],
+                edges: [
+                    { id: "one", source: "a", target: "b", deletable: false },
+                    { id: "two", source: "b", target: "c", deletable: false },
+                    { id: "three", source: "c", target: "a", deletable: false },
+                ],
+            },
+            { features: [connection(), reconnection()] },
+        );
+        const edges = [
+            { id: "one", source: "b", target: "c", deletable: false },
+            { id: "two", source: "c", target: "a", deletable: false },
+            { id: "three", source: "a", target: "b", deletable: false },
+        ];
+        const { commands, result } = sync(model, { edges });
+        expect(result.ok).toBe(true);
+        // one edge of the ring is replaced (unlocked for it), the two others move
+        expect(commands).toEqual([
+            "edge.set-flags",
+            "edge.remove",
+            "edge.reconnect",
+            "edge.reconnect",
+            "edge.add",
+        ]);
+        expect(
+            [...model.get("all-edges")].sort((a, b) => (a.id < b.id ? -1 : 1)),
+        ).toEqual([edges[0], edges[2], edges[1]]);
+        expect(model.get("commands-to", { edges })).toEqual([]);
+    });
+
+    it("reaches any edges from any others, with or without reconnection()", () => {
+        // a seeded walk over small documents: every pair is one the model must accept
+        let seed = 99;
+        const random = (below: number) => {
+            seed = (seed * 1664525 + 1013904223) >>> 0;
+            return Math.floor((seed / 2 ** 32) * below);
+        };
+        const ids = ["a", "b", "c", "d"];
+        const someEdges = () => {
+            const edges = new Map<string, FlowEdgeInput>();
+            for (let i = 0; i < 6; i++) {
+                if (random(4) === 0) continue;
+                const edge: FlowEdgeInput = {
+                    id: `e${i}`,
+                    source: ids[random(4)] as string,
+                    target: ids[random(4)] as string,
+                    ...(random(3) === 0 ? { sourceHandle: "out" } : {}),
+                    ...(random(4) === 0
+                        ? { reconnectable: random(2) === 0 ? "source" : false }
+                        : {}),
+                    ...(random(5) === 0 ? { deletable: false } : {}),
+                };
+                // no two edges on the same ends: the model's rule
+                edges.set(
+                    [edge.source, edge.target, edge.sourceHandle].join(),
+                    edge,
+                );
+            }
+            return [...edges.values()];
+        };
+        for (let round = 0; round < 600; round++) {
+            const from = someEdges();
+            const edges = someEdges();
+            const model = createFlowModel(
+                { version: 1, nodes: ids.map((id) => task(id)), edges: from },
+                { features: round % 3 ? [connection(), reconnection()] : [] },
+            );
+            const { result } = sync(model, { edges });
+            const where = JSON.stringify({ from, edges });
+            expect(result.ok, where).toBe(true);
+            expect(model.get("commands-to", { edges }), where).toEqual([]);
+            expect(model.get("all-edges"), where).toHaveLength(edges.length);
+        }
+    });
+
     it("sets the selection with selection() when it differs", () => {
         const model = createFlowModel(chain(), { features: [selection()] });
         const nodes = model

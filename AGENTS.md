@@ -3190,3 +3190,31 @@ Decisions of Epic #70 (#68, the core: keyboard connections follow the flow):
   each step (centred at the same zoom when not wholly in view), and `panOnFocus: false` turns
   both off. The keyboard link's connection gains `target()` (internal, not exported). Growth:
   ~120 B min+gz for all entries (keyboard +34, connection +69).
+
+Decisions of Epic #76 (a review of `0.1.0`; #74, `commands-to`; #75, the draft):
+
+- **`commands-to` moves edges in the order their ends come free** (#74). The model refuses two
+  edges on the same ends at every step of a batch, so the `edge.reconnect`s run before the
+  `edge.add`s, each after the reconnect of the edge that holds its wanted ends. Edges that wait for
+  each other in a ring (two edges swapping ends) cannot all move: one of them is replaced
+  (`edge.remove` first, `edge.add` with its id after), like an edge no command can express.
+  Alternative: replace every moved edge that waits for another; refused, a reconnect is the command
+  a user's action runs, and a row of moves needs no replacement. Two wanted edges on the same ends
+  stay refused: that is the rule, not the sync.
+- **No write of the draft costs the size of the document** (#75, `src/state/draft.ts`). A removal
+  leaves a hole in the draft's list and drops the id from its index; the holes close once, at the
+  next read of the whole list (`nodes()`, `edges()`) or at the commit, so a command that runs in a
+  batch reads by id or through the draft's questions, not the whole list, after a removal.
+  `removeNodes` / `removeEdges` return what they removed, in drawing order.
+- **The rules ask the draft, and the draft answers from an index it keeps as it writes** (#75):
+  `edgeJoining(ends, ignoreEdgeId?)` (the twin rule of `edge.add` and `edge.reconnect`; ends by
+  `endsKey`, `src/state/edge-ends.ts`), `edgesOf(nodeIds)` (a removed node's edges) and
+  `childrenOf(nodeId)` (what `subflows()`' `removing` walks, in drawing order, so a refusal names the same child). The first two scan the first time
+  they are asked and build their index the second time: one command on a large document (a
+  `can("edge.add")` during a connection drag, one `node.remove`) pays a scan, as before, never an
+  index; a batch pays one index. `selection.remove` still asks `removing` per selected node (the
+  "holds one that is not deletable" rule is per node), each ask now the size of the node's
+  sub-tree. The keyboard's removal with `beforeDelete` stays a batch of `node.remove` and
+  `edge.remove`: with the draft linear, one command for the set would add a command for nothing.
+- **Measured, not gated**: the model-only timings (2 500 / 5 000 / 10 000 nodes in a chain) are in
+  the pull request; no test asserts a time.
