@@ -1,6 +1,6 @@
 {
     "name": "@fragiola/flow",
-    "version": "0.1.0",
+    "version": "0.1.1",
     "description": "Headless node-based editors and diagrams core: the flow document and its JSON Schema, a typed model with commands, opt-in features (selection, sub-flows, drag, resize, connection, reconnection, keyboard, minimap), and the engine that binds a flow to the DOM.",
     "keywords": [
         "flow",

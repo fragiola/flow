@@ -1,6 +1,6 @@
 {
     "name": "@fragiola/flow-react",
-    "version": "0.1.0",
+    "version": "0.1.1",
     "description": "Composable, unstyled React primitives for @fragiola/flow: node-based editors and diagrams (nodes, edges, handles, connections, a pannable and zoomable viewport) styled entirely by you.",
     "keywords": [
         "react",
