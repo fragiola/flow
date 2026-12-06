@@ -8,7 +8,9 @@
 // node's type, a removed data key, a size given back to measurement, a node's declared geometry
 // (`initialWidth`, `initialHeight`, `handles`, `sourcePosition`, `targetPosition`, `origin`), an
 // edge's path options)
-// replaces the entity: removed and added again with the same id, its edges with it. The drawing order is not synced.
+// replaces the entity: removed and added again with the same id, its edges with it. So does an edge
+// that trades ends with another in a ring (the model refuses two edges on the same ends, at every
+// step). The drawing order is not synced.
 import type { BatchEntry } from "../commands/types";
 import { edgeFlag, nodeFlag, reconnectableEnd } from "../document/flags";
 import type {
@@ -21,6 +23,7 @@ import type {
 } from "../document/types";
 import type { FlowReader } from "../features/types";
 import { cloneJson } from "./clone-json";
+import { endsKey } from "./edge-ends";
 
 /** What `commands-to` takes: the nodes and edges wanted (each list left out stays as it is). */
 export interface CommandsToPayload {
@@ -447,9 +450,11 @@ export function commandsTo(
     });
     for (const nodeId of unconnectable)
         push("node.set-flags", { nodeId, connectable: true });
-    for (const edge of [...replacedEdges, ...addedEdges])
-        push("edge.add", cloneJson(edge));
-    for (const next of reconnected) {
+    // No two edges may join the same ends, so an edge is moved only once the edge that holds its
+    // wanted ends has left them: the moves run before the adds, each after the move it waits for.
+    // Edges that wait for each other in a ring (two edges swapping ends) cannot all move: one of
+    // them is replaced instead (removed first, added again), which frees the ends for the rest.
+    const reconnect = (next: FlowEdgeInput) =>
         push("edge.reconnect", {
             edgeId: next.id,
             source: next.source,
@@ -461,10 +466,40 @@ export function commandsTo(
                 ? {}
                 : { targetHandle: next.targetHandle }),
         });
+    const leaving = new Map<string, FlowEdgeInput>();
+    for (const next of reconnected) {
+        const held = reader.edge(next.id as string);
+        if (held) leaving.set(endsKey(held), next);
     }
+    const settled = new Set<FlowEdgeInput>();
+    const swapped = new Set<FlowEdgeInput>();
+    for (const first of reconnected) {
+        // the edges that wait for each other, from `first` on: the last one's ends are free
+        const waiting = new Set<FlowEdgeInput>();
+        let next: FlowEdgeInput | undefined = first;
+        while (next && !settled.has(next) && !waiting.has(next)) {
+            waiting.add(next);
+            next = leaving.get(endsKey(next));
+        }
+        if (next && !settled.has(next)) {
+            // a ring: `next` is replaced, so the edge before it in the ring may move
+            removeEdge(next.id as string);
+            swapped.add(next);
+            settled.add(next);
+        }
+        for (const edge of [...waiting].reverse()) {
+            if (settled.has(edge)) continue;
+            reconnect(edge);
+            settled.add(edge);
+        }
+    }
+    for (const edge of [...replacedEdges, ...swapped, ...addedEdges])
+        push("edge.add", cloneJson(edge));
     for (const nodeId of unconnectable)
         push("node.set-flags", { nodeId, connectable: false });
     for (const [edge, next] of updatedEdges) {
+        // a swapped edge was added again as it is wanted
+        if (swapped.has(next)) continue;
         const edgeId = edge.id;
         const flags: Record<string, boolean | string> = {};
         for (const flag of EDGE_FLAGS) {
