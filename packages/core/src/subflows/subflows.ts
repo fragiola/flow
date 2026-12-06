@@ -11,12 +11,7 @@ import type { ValidationIssue } from "../schema/types";
 import { stringOf } from "../state/core-queries";
 import type { Draft } from "../state/draft";
 import { nodeSetParent } from "./commands";
-import {
-    absolutePositionOf,
-    childrenOf,
-    descendantsOf,
-    inCycle,
-} from "./hierarchy";
+import { absolutePositionOf, childrenOf, inCycle } from "./hierarchy";
 
 /** Options of {@link subflows}: none yet. */
 export type SubflowsOptions = Record<never, never>;
@@ -174,9 +169,10 @@ export function subflows(): SubflowsFeature {
                   );
         },
         removing: (draft, nodeIds) => {
-            for (const id of [...nodeIds]) {
-                for (const descendant of descendantsOf(draft, id)) {
-                    nodeIds.add(descendant);
+            // a set grows while it is walked: each node added brings its own children
+            for (const id of nodeIds) {
+                for (const child of draft.childrenOf(id)) {
+                    nodeIds.add(child);
                 }
             }
         },
