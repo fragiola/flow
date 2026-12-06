@@ -286,8 +286,8 @@ export class Draft implements FlowReader {
         return found;
     }
 
-    /** The ids of a node's direct children (the nodes whose `parentId` it is), in no order. */
-    childrenOf(nodeId: string): Iterable<string> {
+    /** The ids of a node's direct children (the nodes whose `parentId` it is), in drawing order. */
+    childrenOf(nodeId: string): string[] {
         if (!this.childrenByParent) {
             const index = new Map<string, Set<string>>();
             for (const node of this.nodeList ?? this.base.document.nodes) {
@@ -297,7 +297,15 @@ export class Draft implements FlowReader {
             }
             this.childrenByParent = index;
         }
-        return this.childrenByParent.get(nodeId) ?? [];
+        const children = this.childrenByParent.get(nodeId);
+        if (!children || children.size === 0) {
+            return [];
+        }
+        // a node given this parent later sits after the others in the set, not in the list
+        const places = this.nodeIds ?? this.base.nodeIndex;
+        return [...children].sort(
+            (a, b) => (places.get(a) ?? 0) - (places.get(b) ?? 0),
+        );
     }
 
     /** The document the draft holds now, frozen (or the base itself when nothing changed). */

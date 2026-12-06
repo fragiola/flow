@@ -3209,7 +3209,7 @@ Decisions of Epic #76 (a review of `0.1.0`; #74, `commands-to`; #75, the draft):
 - **The rules ask the draft, and the draft answers from an index it keeps as it writes** (#75):
   `edgeJoining(ends, ignoreEdgeId?)` (the twin rule of `edge.add` and `edge.reconnect`; ends by
   `endsKey`, `src/state/edge-ends.ts`), `edgesOf(nodeIds)` (a removed node's edges) and
-  `childrenOf(nodeId)` (what `subflows()`' `removing` walks). The first two scan the first time
+  `childrenOf(nodeId)` (what `subflows()`' `removing` walks, in drawing order, so a refusal names the same child). The first two scan the first time
   they are asked and build their index the second time: one command on a large document (a
   `can("edge.add")` during a connection drag, one `node.remove`) pays a scan, as before, never an
   index; a batch pays one index. `selection.remove` still asks `removing` per selected node (the

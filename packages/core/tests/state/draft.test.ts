@@ -215,6 +215,36 @@ describe("the draft: many commands of one batch on one document", () => {
         expect(model.get("all-nodes").map((node) => node.id)).toEqual(["p"]);
     });
 
+    it("names the first child, in drawing order, that keeps its parent, one moved in meanwhile too", () => {
+        const model = createFlowModel(
+            {
+                version: 1,
+                nodes: [
+                    task("x"),
+                    task("a"),
+                    task("first", 0, 0, { deletable: false }),
+                    task("second", 0, 0, { parentId: "a", deletable: false }),
+                ],
+                edges: [],
+            },
+            { features: features() },
+        );
+        expect(
+            model.run("batch", {
+                commands: [
+                    step("node.remove", { nodeId: "x" }),
+                    step("node.set-parent", { nodeId: "first", parentId: "a" }),
+                    step("node.remove", { nodeId: "a" }),
+                ],
+            }),
+        ).toMatchObject({
+            ok: false,
+            error: {
+                message: 'node "a" holds node "first", which is not deletable',
+            },
+        });
+    });
+
     it("selection.remove keeps a node that holds one that is not deletable, and takes the rest", () => {
         const model = createFlowModel(
             {
