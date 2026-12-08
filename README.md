@@ -1,3 +1,5 @@
+https://github.com/user-attachments/assets/d7aa50fc-5a8b-42f8-9d68-f2d3162ac9b4
+
 # Flow
 
 Headless node-based editors and diagrams for the web: nodes, edges, handles and connections on a
